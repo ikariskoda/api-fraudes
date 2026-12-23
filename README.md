@@ -1,171 +1,46 @@
 # API de Detecção de Fraudes
 
-Uma API REST que recebe os dados de uma transação e responde, na hora, se ela parece
-fraude — usando Machine Learning. Projeto de portfólio de **Erik Luan Rodrigues
-Florêncio**.
+API REST em Python que recebe os dados de uma transação e responde na hora se ela
+parece fraude, com a probabilidade e um nível de risco. Por baixo usa um modelo
+RandomForest treinado com 10.000 transações sintéticas, que vem do projeto
+[detecao-fraudes-ml](https://github.com/ikariskoda/detecao-fraudes-ml).
 
-> **Em linguagem simples:** imagine um funcionário de banco que já viu milhares de
-> compras, legítimas e fraudulentas, e aprendeu a desconfiar de certos padrões —
-> compra de madrugada, de outro país, num celular novo, com valor muito acima do
-> normal. Esta API é esse funcionário, em forma de programa: você manda os dados da
-> transação e ela devolve "é fraude" ou "não é fraude", junto com a probabilidade
-> (de 0% a 100%).
+Feita com FastAPI, então a documentação interativa já vem pronta em `/docs`, dá para
+testar tudo pelo navegador.
 
-## O problema
+## O que ela faz
 
-Fraudes em transações são raras (cerca de 3% do total), mas cada uma pode dar muito
-prejuízo. Revisar tudo na mão é impossível. A solução é um modelo que aprende o
-padrão das fraudes e sinaliza só as transações suspeitas, para um humano revisar.
+A API tem cinco rotas úteis:
 
-## Como funciona (passo a passo)
-
-1. **Dados:** 10.000 transações sintéticas (fictícias, geradas com seed fixa),
-   reaproveitadas do projeto irmão `detecao-fraudes-ml`. Cada transação tem 10
-   informações (valor, hora, país, dispositivo, distância, etc.) e um rótulo:
-   `fraude = 0` (legítima) ou `1` (fraude).
-2. **Modelo:** uma RandomForest — uma "floresta" de 200 árvores de decisão. Cada
-   árvore vota "fraude" ou "legítima" e a maioria vence. A probabilidade é a fração
-   de árvores que votaram "fraude".
-3. **Treino:** o script `treinar_modelo.py` treina o modelo e o salva em `modelo.pkl`.
-   Antes de salvar, ele mede a qualidade numa base de teste separada (20% dos dados).
-4. **API:** o `main.py` (FastAPI) carrega o `modelo.pkl` uma única vez ao subir e
-   responde às requisições. A documentação interativa é gerada automaticamente pelo
-   FastAPI (Swagger).
-
-### Qualidade do modelo (base de teste, 2.000 transações)
-
-| Métrica | Valor |
-|---|---|
-| Acurácia | 0.9990 |
-| Precisão | 1.0000 |
-| Recall | 0.9667 |
-| F1-score | 0.9831 |
-| ROC-AUC | 1.0000 |
-
-Em palavras simples: de cada 60 fraudes do teste, o modelo pegou 58 (96,7%) e não
-gerou nenhum falso alarme (nenhuma compra legítima foi marcada como fraude).
-
-### O que mais pesa na decisão
-
-1. `idade_conta_dias` (46,6%) — conta recém-criada é o maior sinal de alerta
-2. `distancia_km` (22,7%) — compra longe de casa
-3. `tentativas_falhas_24h` (11,1%) — várias tentativas negadas antes
-4. `valor` (7,1%), `dispositivo_novo` (5,2%), `pais_estrangeiro` (3,0%)
-
-## Tecnologias
-
-- **Python 3.12**
-- **FastAPI** — o framework da API (valida os dados e gera a documentação)
-- **Uvicorn** — o servidor que coloca a API no ar
-- **scikit-learn** — o modelo RandomForest
-- **pandas / numpy** — leitura e preparo dos dados
-- **joblib** — salva e carrega o modelo em arquivo (`modelo.pkl`)
-
-## Pré-requisitos
-
-- Python 3.12 ou superior
-- pip
+- `GET /` mostra as informações da API e a lista de endpoints
+- `GET /health` diz se a API está no ar e se o modelo foi carregado
+- `POST /prever` avalia uma transação e devolve fraude ou não, com probabilidade e risco
+- `POST /prever-lote` avalia uma lista de transações de uma vez e devolve uma previsão para cada uma, na mesma ordem
+- `GET /metricas` devolve as métricas do modelo medidas na base de teste
 
 ## Como rodar
 
+Precisa de Python 3.12 ou superior.
+
 ```bash
-# 1. Clone o repositório
 git clone https://github.com/ikariskoda/api-fraudes.git
 cd api-fraudes
 
-# 2. (recomendado) crie um ambiente virtual
 python -m venv .venv
-source .venv/bin/activate   # no Windows: .venv\Scripts\activate
+source .venv/bin/activate
+# no Windows: .venv\Scripts\activate
 
-# 3. Instale as dependências
 pip install -r requirements.txt
-
-# 4. Suba a API (o modelo treinado modelo.pkl já vem no repositório)
 uvicorn main:app --reload
 ```
 
-A API fica em `http://127.0.0.1:8000` e a documentação interativa (Swagger), onde dá
-para testar os endpoints pelo navegador, em `http://127.0.0.1:8000/docs`.
+A API sobe em `http://127.0.0.1:8000` e o Swagger fica em
+`http://127.0.0.1:8000/docs`. O arquivo `modelo.pkl`, com o modelo já treinado, já
+vem no repositório, então não precisa treinar nada para começar a usar.
 
-### Para treinar o modelo novamente (opcional)
+## Testando os endpoints
 
-O arquivo `modelo.pkl` já vem pronto, então treinar de novo só é preciso se você
-quiser refazer o modelo. O treino lê o CSV do projeto irmão, então clone os dois
-repositórios lado a lado na mesma pasta:
-
-```bash
-git clone https://github.com/ikariskoda/detecao-fraudes-ml.git
-git clone https://github.com/ikariskoda/api-fraudes.git
-cd api-fraudes
-python treinar_modelo.py   # gera um novo modelo.pkl
-```
-
-## Endpoints
-
-| Método | Rota | O que faz |
-|---|---|---|
-| `GET` | `/` | Informações da API e lista de endpoints |
-| `GET` | `/health` | Verifica se a API está no ar e o modelo carregado |
-| `POST` | `/prever` | Recebe uma transação e devolve se é fraude |
-| `GET` | `/docs` | Documentação interativa (Swagger) |
-
-### `POST /prever` — o que enviar
-
-Um JSON com os 10 campos da transação (os mesmos usados no treino):
-
-```json
-{
-  "valor": 85.50,
-  "hora": 14,
-  "dia_semana": 2,
-  "online": 0,
-  "pais_estrangeiro": 0,
-  "dispositivo_novo": 0,
-  "distancia_km": 12.5,
-  "tentativas_falhas_24h": 0,
-  "idade_conta_dias": 900,
-  "valor_medio_30d": 78.0
-}
-```
-
-| Campo | Significado |
-|---|---|
-| `valor` | Valor da transação em R$ |
-| `hora` | Hora do dia (0 a 23) |
-| `dia_semana` | Dia da semana (0 = segunda, 6 = domingo) |
-| `online` | 1 = compra online, 0 = presencial |
-| `pais_estrangeiro` | 1 = país diferente do habitual |
-| `dispositivo_novo` | 1 = dispositivo nunca usado antes |
-| `distancia_km` | Distância da compra até a casa do cliente (km) |
-| `tentativas_falhas_24h` | Tentativas negadas nas últimas 24h |
-| `idade_conta_dias` | Há quantos dias a conta existe |
-| `valor_medio_30d` | Valor médio das compras dos últimos 30 dias (R$) |
-
-### O que a API devolve
-
-```json
-{
-  "fraude": false,
-  "probabilidade_fraude": 0.0,
-  "risco": "muito baixo"
-}
-```
-
-| Campo | Significado |
-|---|---|
-| `fraude` | `true` se a probabilidade for ≥ 50%, senão `false` |
-| `probabilidade_fraude` | Chance de ser fraude, de 0.0 (0%) a 1.0 (100%) |
-| `risco` | `muito baixo` (< 10%), `baixo` (< 50%), `medio` (< 80%) ou `alto` (≥ 80%) |
-
-Se faltar um campo ou vier um valor inválido, a API responde com erro `422`
-explicando o que está errado.
-
-## Testes reais (executados em 18/12/2026)
-
-A API foi subida com `uvicorn main:app` e testada com `curl`. Respostas reais,
-copiadas da saída:
-
-### 1. Saúde da API
+### Saúde da API
 
 ```bash
 curl http://127.0.0.1:8000/health
@@ -175,12 +50,9 @@ curl http://127.0.0.1:8000/health
 {"status": "ok", "modelo_carregado": true}
 ```
 
-A documentação Swagger (`/docs`) também respondeu com status HTTP `200`.
+### Avaliar uma transação: `POST /prever`
 
-### 2. Transação legítima
-
-Perfil normal, seguindo o gerador de dados: compra à tarde, perto de casa, no
-dispositivo de sempre, valor próximo da média, conta antiga.
+O corpo é um JSON com os 10 campos da transação, os mesmos usados no treino:
 
 ```bash
 curl -X POST http://127.0.0.1:8000/prever -H 'Content-Type: application/json' -d '{
@@ -194,11 +66,35 @@ curl -X POST http://127.0.0.1:8000/prever -H 'Content-Type: application/json' -d
 {"fraude": false, "probabilidade_fraude": 0.0, "risco": "muito baixo"}
 ```
 
-### 3. Transação fraudulenta
+Os campos:
 
-Perfil típico de golpe, seguindo o gerador de dados: valor 5x acima da média, às 2h
-da manhã, país estrangeiro, dispositivo novo, 450 km de casa, 3 tentativas negadas
-antes, conta com 15 dias.
+| Campo | O que é |
+|---|---|
+| `valor` | Valor da transação em R$ |
+| `hora` | Hora do dia, de 0 a 23 |
+| `dia_semana` | Dia da semana, 0 é segunda e 6 é domingo |
+| `online` | 1 para compra online, 0 para presencial |
+| `pais_estrangeiro` | 1 se o país é diferente do habitual |
+| `dispositivo_novo` | 1 se o dispositivo nunca foi usado antes |
+| `distancia_km` | Distância da compra até a casa do cliente, em km |
+| `tentativas_falhas_24h` | Tentativas negadas nas últimas 24h |
+| `idade_conta_dias` | Há quantos dias a conta existe |
+| `valor_medio_30d` | Valor médio das compras dos últimos 30 dias, em R$ |
+
+A resposta tem três campos:
+
+| Campo | O que é |
+|---|---|
+| `fraude` | `true` quando a probabilidade é 50% ou mais, senão `false` |
+| `probabilidade_fraude` | Chance de ser fraude, de 0.0 (0%) a 1.0 (100%) |
+| `risco` | `muito baixo` (menos de 10%), `baixo` (menos de 50%), `medio` (menos de 80%) ou `alto` (80% ou mais) |
+
+Se faltar um campo ou vier um valor fora do permitido, a API responde `422` com o
+detalhe do erro. É o FastAPI validando o corpo antes de chegar no modelo.
+
+Um exemplo do outro lado, uma transação com cara de golpe: valor 5x acima da média,
+às 2h da manhã, país estrangeiro, dispositivo novo, 450 km de casa, 3 tentativas
+negadas antes e conta com 15 dias.
 
 ```bash
 curl -X POST http://127.0.0.1:8000/prever -H 'Content-Type: application/json' -d '{
@@ -212,36 +108,105 @@ curl -X POST http://127.0.0.1:8000/prever -H 'Content-Type: application/json' -d
 {"fraude": true, "probabilidade_fraude": 1.0, "risco": "alto"}
 ```
 
-Nos dois casos a API acertou: a transação normal foi liberada e a suspeita foi
-bloqueada.
+### Avaliar várias de uma vez: `POST /prever-lote`
+
+Em vez de uma transação, manda uma lista. A validação é a mesma do `/prever`: se
+qualquer item da lista tiver campo faltando ou inválido, a API responde `422` e não
+avalia ninguém. Se tudo estiver certo, devolve uma lista de previsões na mesma ordem
+da entrada.
+
+```bash
+curl -X POST http://127.0.0.1:8000/prever-lote -H 'Content-Type: application/json' -d '[
+  {"valor": 85.50, "hora": 14, "dia_semana": 2, "online": 0, "pais_estrangeiro": 0, "dispositivo_novo": 0, "distancia_km": 12.5, "tentativas_falhas_24h": 0, "idade_conta_dias": 900, "valor_medio_30d": 78.0},
+  {"valor": 320.00, "hora": 2, "dia_semana": 5, "online": 1, "pais_estrangeiro": 1, "dispositivo_novo": 1, "distancia_km": 450.0, "tentativas_falhas_24h": 3, "idade_conta_dias": 15, "valor_medio_30d": 65.0}
+]'
+```
+
+```json
+[
+  {"fraude": false, "probabilidade_fraude": 0.0, "risco": "muito baixo"},
+  {"fraude": true, "probabilidade_fraude": 1.0, "risco": "alto"}
+]
+```
+
+### Métricas do modelo: `GET /metricas`
+
+```bash
+curl http://127.0.0.1:8000/metricas
+```
+
+```json
+{"acuracia": 0.999, "precisao": 1.0, "recall": 0.9667, "f1_score": 0.9831, "roc_auc": 1.0, "base_teste_transacoes": 2000, "base_teste_fraudes": 60, "fraudes_detectadas": 58, "medido_em": "2026-12-18"}
+```
+
+## O modelo por trás
+
+O modelo é uma RandomForest com 200 árvores de decisão, treinada com 10.000
+transações sintéticas, 9.700 legítimas e 300 fraudes. Cada transação tem as 10
+características da tabela acima. O treino usou 80% dos dados e a avaliação, os 20%
+restantes, que dá uma base de teste com 2.000 transações e 60 fraudes.
+
+Na base de teste o modelo acertou 58 das 60 fraudes e não marcou nenhuma compra
+legítima como fraude:
+
+| Métrica | Valor |
+|---|---|
+| Acurácia | 0.9990 |
+| Precisão | 1.0000 |
+| Recall | 0.9667 |
+| F1-score | 0.9831 |
+| ROC-AUC | 1.0000 |
+
+O que mais pesa na decisão do modelo: idade da conta (46,6%), distância da última
+compra (22,7%) e tentativas falhas em 24h (11,1%). Depois vêm valor (7,1%),
+dispositivo novo (5,2%) e país estrangeiro (3,0%).
+
+Vale lembrar que os dados são sintéticos e o padrão de fraude foi simulado com
+sinais bem claros, então esses números são altos. Na vida real os fraudadores tentam
+imitar o comportamento normal e o acerto cai. O que o projeto mostra é o fluxo
+completo, do treino até a API respondendo, que é o mesmo usado em produção.
+
+## Treinar o modelo de novo
+
+O `modelo.pkl` já vem pronto, então só precisa treinar de novo se quiser refazer o
+modelo. Nesse caso, é preciso clonar o repositório detecao-fraudes-ml na mesma pasta
+deste, porque o `treinar_modelo.py` lê o CSV dele
+(`detecao-fraudes-ml/dados/transacoes.csv`):
+
+```bash
+git clone https://github.com/ikariskoda/detecao-fraudes-ml.git
+git clone https://github.com/ikariskoda/api-fraudes.git
+cd api-fraudes
+python treinar_modelo.py
+```
+
+O script primeiro mede a qualidade do modelo na divisão 80/20, depois treina o
+modelo final com 100% dos dados e salva um novo `modelo.pkl`. É só reiniciar a API
+que ela carrega o modelo novo.
 
 ## Estrutura do projeto
 
 ```
 api-fraudes/
-├── main.py            # A API FastAPI (endpoints /, /health, /prever)
+├── main.py            # A API FastAPI: /, /health, /prever, /prever-lote, /metricas
 ├── treinar_modelo.py  # Treina a RandomForest e salva modelo.pkl
-├── modelo.pkl         # O modelo treinado (gerado pelo treinar_modelo.py)
+├── modelo.pkl         # O modelo treinado
 ├── requirements.txt   # Dependências
 └── README.md          # Esta documentação
 ```
 
-O projeto original de Machine Learning (gerador de dados, treino e análise) está no
-repositório [detecao-fraudes-ml](https://github.com/ikariskoda/detecao-fraudes-ml)
-e não foi alterado — este projeto só lê o CSV dele (`dados/transacoes.csv`) na hora
-de treinar.
+Tecnologias: Python 3.12, FastAPI, Uvicorn, scikit-learn, pandas, NumPy e joblib.
 
-## Limitações (para falar com honestidade na avaliação)
+## Limitações
 
-- Os dados são **sintéticos** (inventados), não transações reais — o modelo serve
-  para demonstrar o fluxo completo, não para uso em produção.
-- O modelo só conhece os padrões que estavam nos dados de treino; fraudes novas,
-  com outro comportamento, podem passar.
-- O limiar de 50% pode ser ajustado: baixar o limiar pega mais fraudes, mas gera
+- Os dados são sintéticos, não transações reais. O modelo serve para demonstrar o
+  fluxo completo, não para uso em produção.
+- O modelo só conhece os padrões que estavam nos dados de treino. Fraudes novas, com
+  outro comportamento, podem passar.
+- O limiar de 50% pode ser ajustado. Baixar o limiar pega mais fraudes, mas gera
   mais falsos alarmes.
 
 ## Autor
 
-**Erik Luan Rodrigues Florêncio** — estudante de Ciência da Computação (UFCG) e de
-Análise e Desenvolvimento de Sistemas (IF Goiano EaD). Projeto de portfólio em Python
-e Machine Learning.
+Erik Luan Rodrigues Florêncio, estudante de Ciência da Computação na UFCG e de
+Análise e Desenvolvimento de Sistemas no IF Goiano (EaD).
